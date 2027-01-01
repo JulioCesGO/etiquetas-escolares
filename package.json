@@ -1,0 +1,13 @@
+{
+  "name": "etiquetas-escolares",
+  "version": "1.0.0",
+  "description": "Sistema por etapas para montar etiquetas escolares e exportar em SVG com imagens embutidas para Silhouette Studio.",
+  "type": "module",
+  "engines": {
+    "node": ">=20.0.0"
+  },
+  "scripts": {
+    "start": "node server.mjs",
+    "dev": "node --watch server.mjs"
+  }
+}

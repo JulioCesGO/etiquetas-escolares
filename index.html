@@ -1,0 +1,361 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Gerador de Etiquetas Escolares — SVG para Silhouette</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <header class="app-header">
+    <div class="brand">
+      <div class="brand-icon" aria-hidden="true">
+        <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2">
+          <rect x="3" y="5" width="18" height="14" rx="3" />
+          <path d="M7 10h6M7 14h10" stroke-linecap="round" />
+        </svg>
+      </div>
+      <div>
+        <h1>Etiquetas Escolares</h1>
+        <p>Monte por camadas e exporte em SVG com imagens embutidas (Silhouette Studio)</p>
+      </div>
+    </div>
+
+    <div class="header-actions">
+      <label class="preset-label" for="presetSelect">Tamanho:</label>
+      <select id="presetSelect" title="Tamanho da etiqueta">
+        <option value="80x50">80 × 50 mm (Caderno P)</option>
+        <option value="100x60">100 × 60 mm (Caderno G)</option>
+        <option value="50x30">50 × 30 mm (Lápis/Caneta)</option>
+        <option value="70x40">70 × 40 mm (Livro/Pasta)</option>
+        <option value="custom">Personalizado</option>
+      </select>
+      <div class="custom-size" id="customSizeBox" hidden>
+        <input type="number" id="labelWidthMm" value="80" min="15" max="300" step="1" aria-label="Largura em mm" />
+        <span>×</span>
+        <input type="number" id="labelHeightMm" value="50" min="10" max="200" step="1" aria-label="Altura em mm" />
+        <span>mm</span>
+      </div>
+      <button id="exportSvgBtn" class="btn btn-primary" type="button">
+        Exportar SVG
+      </button>
+    </div>
+  </header>
+
+  <nav class="stepper" id="stepper" aria-label="Etapas de criação da etiqueta">
+    <!-- Populated by app.js -->
+  </nav>
+
+  <main class="workspace">
+    <!-- Left Panel: Layers -->
+    <aside class="panel panel-left" aria-label="Camadas da etiqueta">
+      <div class="panel-header">
+        <h2>Camadas</h2>
+        <span class="badge">6 fixas</span>
+      </div>
+      <p class="panel-hint">Siga as etapas no topo ou clique em uma camada para editar. Arraste no canvas para mover e use o canto inferior direito para redimensionar.</p>
+
+      <ul class="layer-list" id="layerList">
+        <!-- Populated by app.js -->
+      </ul>
+
+      <div class="panel-section cut-options">
+        <h3>Opções de Exportação</h3>
+        <label class="checkbox-row">
+          <input type="checkbox" id="includeBorder" checked />
+          <span>Incluir linha de corte (borda)</span>
+        </label>
+        <div class="field-row">
+          <label for="borderRadius">Arredondamento (mm)</label>
+          <input type="number" id="borderRadius" value="3" min="0" max="20" step="0.5" />
+        </div>
+        <div class="field-row">
+          <label for="borderColor">Cor da borda</label>
+          <input type="color" id="borderColor" value="#d946ef" />
+        </div>
+      </div>
+    </aside>
+
+    <!-- Center: Interactive SVG Canvas -->
+    <section class="canvas-stage" aria-label="Área de edição da etiqueta">
+      <div class="stage-toolbar">
+        <div class="zoom-controls">
+          <button type="button" class="btn btn-ghost btn-sm" id="zoomOutBtn" title="Diminuir zoom">−</button>
+          <span id="zoomLabel">100%</span>
+          <button type="button" class="btn btn-ghost btn-sm" id="zoomInBtn" title="Aumentar zoom">+</button>
+          <button type="button" class="btn btn-ghost btn-sm" id="zoomResetBtn" title="Ajustar zoom">Ajustar</button>
+        </div>
+        <div class="stage-info" id="stageInfo">80 × 50 mm</div>
+        <div class="stage-actions">
+          <button type="button" class="btn btn-ghost btn-sm" id="centerLayerBtn" title="Centralizar camada selecionada">Centralizar</button>
+          <button type="button" class="btn btn-ghost btn-sm" id="toggleGridBtn" title="Mostrar/ocultar grade">Grade</button>
+        </div>
+      </div>
+
+      <div class="canvas-viewport" id="canvasViewport">
+        <div class="canvas-wrapper" id="canvasWrapper">
+          <svg
+            id="editorSvg"
+            xmlns="http://www.w3.org/2000/svg"
+            xmlns:xlink="http://www.w3.org/1999/xlink"
+            role="img"
+            aria-label="Pré-visualização da etiqueta escolar"
+          >
+            <defs>
+              <pattern id="gridPattern" width="5" height="5" patternUnits="userSpaceOnUse">
+                <path d="M 5 0 L 0 0 0 5" fill="none" stroke="#cbd5e1" stroke-width="0.2" />
+              </pattern>
+              <clipPath id="labelClip">
+                <rect id="clipRect" x="0" y="0" width="80" height="50" rx="3" ry="3" />
+              </clipPath>
+            </defs>
+
+            <!-- White card base -->
+            <rect id="cardBase" x="0" y="0" width="80" height="50" rx="3" ry="3" fill="#ffffff" />
+
+            <!-- Clipped content group (exported) -->
+            <g id="contentGroup" clip-path="url(#labelClip)"></g>
+
+            <!-- Optional cut line border (exported if checked) -->
+            <rect
+              id="cutBorder"
+              x="0.15"
+              y="0.15"
+              width="79.7"
+              height="49.7"
+              rx="3"
+              ry="3"
+              fill="none"
+              stroke="#d946ef"
+              stroke-width="0.3"
+            />
+
+            <!-- Grid overlay (editor only, never exported) -->
+            <rect id="gridOverlay" x="0" y="0" width="80" height="50" fill="url(#gridPattern)" pointer-events="none" opacity="0.7" hidden />
+
+            <!-- Selection box overlay (editor only, never exported) -->
+            <g id="selectionOverlay" pointer-events="none"></g>
+          </svg>
+        </div>
+      </div>
+
+      <p class="stage-footer-hint">
+        Dica: o SVG exportado contém todas as imagens convertidas em <strong>base64</strong> dentro do próprio arquivo, pronto para abrir no <strong>Silhouette Studio</strong>.
+      </p>
+    </section>
+
+    <!-- Right Panel: Properties Inspector -->
+    <aside class="panel panel-right" aria-label="Propriedades da camada">
+      <div class="panel-header">
+        <h2 id="inspectorTitle">Fundo</h2>
+        <span class="badge" id="inspectorType">Imagem</span>
+      </div>
+
+      <!-- Image / Background controls -->
+      <div id="imageControls" class="controls-group">
+        <div class="upload-box">
+          <input type="file" id="imageFileInput" accept="image/png,image/jpeg,image/webp,image/gif,image/svg+xml" hidden />
+          <button type="button" class="btn btn-secondary btn-full" id="uploadBtn">
+            Carregar imagem
+          </button>
+          <div class="upload-meta" id="uploadMeta">Nenhuma imagem carregada</div>
+          <div class="btn-row">
+            <button type="button" class="btn btn-ghost btn-sm" id="fillCanvasBtn">Preencher etiqueta</button>
+            <button type="button" class="btn btn-ghost btn-sm btn-danger" id="clearImageBtn">Remover</button>
+          </div>
+        </div>
+
+        <div class="panel-section">
+          <h3>Posição e Tamanho (mm)</h3>
+          <div class="grid-2">
+            <label class="input-field">
+              <span>X</span>
+              <input type="number" id="imgX" step="0.5" />
+            </label>
+            <label class="input-field">
+              <span>Y</span>
+              <input type="number" id="imgY" step="0.5" />
+            </label>
+            <label class="input-field">
+              <span>Largura</span>
+              <input type="number" id="imgW" step="0.5" min="1" />
+            </label>
+            <label class="input-field">
+              <span>Altura</span>
+              <input type="number" id="imgH" step="0.5" min="1" />
+            </label>
+          </div>
+
+          <label class="checkbox-row">
+            <input type="checkbox" id="lockAspect" checked />
+            <span>Manter proporção ao redimensionar</span>
+          </label>
+
+          <label class="slider-field">
+            <div class="slider-head">
+              <span>Escala rápida</span>
+              <span id="imgScaleVal">100%</span>
+            </div>
+            <input type="range" id="imgScaleSlider" min="10" max="250" value="100" />
+          </label>
+
+          <label class="slider-field">
+            <div class="slider-head">
+              <span>Opacidade</span>
+              <span id="imgOpacityVal">100%</span>
+            </div>
+            <input type="range" id="imgOpacitySlider" min="0" max="100" value="100" />
+          </label>
+        </div>
+
+        <div class="panel-section" id="bgColorSection">
+          <h3>Cor sólida do Fundo</h3>
+          <div class="color-row">
+            <input type="color" id="bgSolidColor" value="#ffffff" />
+            <span id="bgSolidColorText">#ffffff</span>
+          </div>
+        </div>
+
+        <div class="panel-section" id="bgRemoveSection" hidden>
+          <h3>Remover Fundo (PNG/WebP/JPG)</h3>
+          <p class="panel-hint">Remove fundo branco, cinza ou quadriculado falso a partir das bordas, ou uma cor específica.</p>
+
+          <label class="slider-field">
+            <div class="slider-head">
+              <span>Tolerância</span>
+              <span id="bgRemoveTolVal">42</span>
+            </div>
+            <input type="range" id="bgRemoveTol" min="5" max="120" value="42" />
+          </label>
+
+          <button type="button" class="btn btn-secondary btn-full" id="removeBgAutoBtn">
+            Remover fundo (Branco / Xadrez)
+          </button>
+
+          <div class="field-row">
+            <label for="bgRemoveColor">Cor alvo</label>
+            <input type="color" id="bgRemoveColor" value="#ffffff" />
+          </div>
+
+          <div class="btn-row">
+            <button type="button" class="btn btn-ghost btn-sm" id="removeBgColorBtn">Remover cor</button>
+            <button type="button" class="btn btn-ghost btn-sm" id="restoreOriginalBtn">Restaurar</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Text controls -->
+      <div id="textControls" class="controls-group" hidden>
+        <div class="panel-section">
+          <h3>Conteúdo do Texto</h3>
+          <textarea id="textContent" rows="3" placeholder="Digite o texto da etiqueta..."></textarea>
+        </div>
+
+        <div class="panel-section">
+          <h3>Formatação</h3>
+          <label class="input-field">
+            <span>Fonte</span>
+            <select id="textFont">
+              <option value="Arial, sans-serif">Arial</option>
+              <option value="'Trebuchet MS', sans-serif">Trebuchet MS</option>
+              <option value="Verdana, sans-serif">Verdana</option>
+              <option value="'Comic Sans MS', cursive, sans-serif">Comic Sans MS</option>
+              <option value="Georgia, serif">Georgia</option>
+              <option value="'Times New Roman', serif">Times New Roman</option>
+              <option value="Impact, sans-serif">Impact</option>
+              <option value="'Courier New', monospace">Courier New</option>
+            </select>
+          </label>
+
+          <div class="grid-2">
+            <label class="input-field">
+              <span>Tamanho (mm)</span>
+              <input type="number" id="textSize" min="1" max="60" step="0.5" value="8" />
+            </label>
+            <label class="input-field">
+              <span>Espaçamento</span>
+              <input type="number" id="textLetterSpacing" min="-2" max="10" step="0.1" value="0" />
+            </label>
+          </div>
+
+          <div class="format-bar" role="group" aria-label="Estilo do texto">
+            <button type="button" class="toggle-btn" id="textBoldBtn" title="Negrito"><strong>N</strong></button>
+            <button type="button" class="toggle-btn" id="textItalicBtn" title="Itálico"><em>I</em></button>
+            <button type="button" class="toggle-btn" id="textUnderlineBtn" title="Sublinhado"><u>S</u></button>
+            <span class="bar-divider"></span>
+            <button type="button" class="toggle-btn" data-align="start" title="Alinhar à esquerda">Esq</button>
+            <button type="button" class="toggle-btn" data-align="middle" title="Centralizar">Cen</button>
+            <button type="button" class="toggle-btn" data-align="end" title="Alinhar à direita">Dir</button>
+          </div>
+
+          <div class="grid-2">
+            <label class="input-field">
+              <span>Cor do texto</span>
+              <input type="color" id="textColor" value="#1e293b" />
+            </label>
+            <label class="input-field">
+              <span>Cor contorno</span>
+              <input type="color" id="textStrokeColor" value="#ffffff" />
+            </label>
+          </div>
+
+          <label class="slider-field">
+            <div class="slider-head">
+              <span>Espessura do contorno</span>
+              <span id="textStrokeWidthVal">0.0 mm</span>
+            </div>
+            <input type="range" id="textStrokeWidth" min="0" max="2" step="0.1" value="0" />
+          </label>
+        </div>
+
+        <div class="panel-section">
+          <h3>Posição (mm)</h3>
+          <div class="grid-2">
+            <label class="input-field">
+              <span>X</span>
+              <input type="number" id="textX" step="0.5" />
+            </label>
+            <label class="input-field">
+              <span>Y</span>
+              <input type="number" id="textY" step="0.5" />
+            </label>
+          </div>
+          <label class="slider-field">
+            <div class="slider-head">
+              <span>Opacidade</span>
+              <span id="textOpacityVal">100%</span>
+            </div>
+            <input type="range" id="textOpacitySlider" min="0" max="100" value="100" />
+          </label>
+        </div>
+      </div>
+
+      <div class="panel-section layer-order-section" id="layerOrderSection">
+        <h3>Ordem e Ações</h3>
+        <div class="btn-row">
+          <button type="button" class="btn btn-ghost btn-sm" id="moveUpBtn">Subir camada</button>
+          <button type="button" class="btn btn-ghost btn-sm" id="moveDownBtn">Descer camada</button>
+        </div>
+      </div>
+
+      <!-- Preview / Final step controls -->
+      <div id="previewControls" class="controls-group" hidden>
+        <div class="panel-section">
+          <h3>Resumo da Etiqueta</h3>
+          <p class="panel-hint">Confira o resultado final ao lado. Na pré-visualização as caixas de seleção e a grade ficam ocultas.</p>
+          <button id="previewExportBtn" class="btn btn-primary btn-full" type="button">
+            Exportar SVG para Silhouette
+          </button>
+        </div>
+      </div>
+
+      <div class="wizard-nav">
+        <button type="button" class="btn btn-ghost btn-sm" id="prevStepBtn">← Anterior</button>
+        <button type="button" class="btn btn-primary btn-sm" id="nextStepBtn">Próximo →</button>
+      </div>
+    </aside>
+  </main>
+
+  <script src="app.js"></script>
+</body>
+</html>
