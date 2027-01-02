@@ -366,8 +366,10 @@
   }
 
   function computeDisplayScale() {
-    const vw = Math.max(200, el.canvasViewport.clientWidth - 64);
-    const vh = Math.max(180, el.canvasViewport.clientHeight - 64);
+    const isMobile = window.innerWidth <= 640;
+    const pad = isMobile ? 12 : 64;
+    const vw = Math.max(200, el.canvasViewport.clientWidth - pad);
+    const vh = Math.max(120, el.canvasViewport.clientHeight - pad);
     const basePxPerMm = Math.min(vw / state.widthMm, vh / state.heightMm);
     return Math.max(2, basePxPerMm * state.zoom);
   }
