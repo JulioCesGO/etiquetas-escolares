@@ -145,7 +145,16 @@
     customSizeBox: document.getElementById('customSizeBox'),
     labelWidthMm: document.getElementById('labelWidthMm'),
     labelHeightMm: document.getElementById('labelHeightMm'),
+    exportMenu: document.getElementById('exportMenu'),
+    newProjectBtn: document.getElementById('newProjectBtn'),
+    exportMenuBtn: document.getElementById('exportMenuBtn'),
+    exportDropdown: document.getElementById('exportDropdown'),
+    exportJpegBtn: document.getElementById('exportJpegBtn'),
+    exportPngBtn: document.getElementById('exportPngBtn'),
     exportSvgBtn: document.getElementById('exportSvgBtn'),
+    saveProjectBtn: document.getElementById('saveProjectBtn'),
+    loadProjectBtn: document.getElementById('loadProjectBtn'),
+    loadProjectInput: document.getElementById('loadProjectInput'),
     layerList: document.getElementById('layerList'),
     includeBorder: document.getElementById('includeBorder'),
     borderRadius: document.getElementById('borderRadius'),
@@ -155,6 +164,7 @@
     zoomResetBtn: document.getElementById('zoomResetBtn'),
     zoomLabel: document.getElementById('zoomLabel'),
     stageInfo: document.getElementById('stageInfo'),
+    undoBtn: document.getElementById('undoBtn'),
     centerLayerBtn: document.getElementById('centerLayerBtn'),
     toggleGridBtn: document.getElementById('toggleGridBtn'),
     canvasViewport: document.getElementById('canvasViewport'),
@@ -165,6 +175,7 @@
     cutBorder: document.getElementById('cutBorder'),
     gridOverlay: document.getElementById('gridOverlay'),
     selectionOverlay: document.getElementById('selectionOverlay'),
+    guidesOverlay: document.getElementById('guidesOverlay'),
     inspectorTitle: document.getElementById('inspectorTitle'),
     inspectorType: document.getElementById('inspectorType'),
     imageControls: document.getElementById('imageControls'),
@@ -217,6 +228,90 @@
     prevStepBtn: document.getElementById('prevStepBtn'),
     nextStepBtn: document.getElementById('nextStepBtn'),
   };
+
+  // Snapshot of initial defaults for "Novo projeto"
+  const DEFAULT_PROJECT = {
+    widthMm: state.widthMm,
+    heightMm: state.heightMm,
+    borderRadius: state.borderRadius,
+    includeBorder: state.includeBorder,
+    borderColor: state.borderColor,
+    bgSolidColor: state.bgSolidColor,
+    layers: state.layers.map((l) => ({ ...l })),
+  };
+
+  // Undo history
+  const MAX_HISTORY = 50;
+  const history = [];
+
+  function snapshotState() {
+    return {
+      widthMm: state.widthMm,
+      heightMm: state.heightMm,
+      borderRadius: state.borderRadius,
+      includeBorder: state.includeBorder,
+      borderColor: state.borderColor,
+      bgSolidColor: state.bgSolidColor,
+      currentStep: state.currentStep,
+      selectedId: state.selectedId,
+      layers: state.layers.map((l) => ({ ...l })),
+    };
+  }
+
+  function updateUndoBtn() {
+    if (el.undoBtn) el.undoBtn.disabled = history.length === 0;
+  }
+
+  function pushHistory(snap = snapshotState()) {
+    history.push(snap);
+    if (history.length > MAX_HISTORY) history.shift();
+    updateUndoBtn();
+  }
+
+  function syncGlobalInputs() {
+    el.labelWidthMm.value = String(state.widthMm);
+    el.labelHeightMm.value = String(state.heightMm);
+    el.includeBorder.checked = state.includeBorder;
+    el.borderRadius.value = String(state.borderRadius);
+    el.borderColor.value = state.borderColor;
+    const presetKey = `${state.widthMm}x${state.heightMm}`;
+    const hasPreset = [...el.presetSelect.options].some((o) => o.value === presetKey);
+    el.presetSelect.value = hasPreset ? presetKey : 'custom';
+    el.customSizeBox.hidden = hasPreset;
+  }
+
+  function undo() {
+    if (history.length === 0) return;
+    const prev = history.pop();
+    state.widthMm = prev.widthMm;
+    state.heightMm = prev.heightMm;
+    state.borderRadius = prev.borderRadius;
+    state.includeBorder = prev.includeBorder;
+    state.borderColor = prev.borderColor;
+    state.bgSolidColor = prev.bgSolidColor;
+    state.currentStep = prev.currentStep;
+    state.selectedId = prev.selectedId;
+    state.layers = prev.layers.map((l) => ({ ...l }));
+    syncGlobalInputs();
+    syncAll();
+    updateUndoBtn();
+  }
+
+  function trackUndoOnFirstInput(node) {
+    if (!node) return;
+    let pending = null;
+    const capture = () => {
+      pending = snapshotState();
+    };
+    node.addEventListener('focus', capture);
+    node.addEventListener('pointerdown', capture);
+    node.addEventListener('input', () => {
+      if (pending) {
+        pushHistory(pending);
+        pending = null;
+      }
+    });
+  }
 
   function isPreviewStep() {
     return STEPS[state.currentStep]?.id === 'preview';
@@ -372,6 +467,108 @@
     }
 
     renderSelectionOverlay();
+    renderGuidesOverlay();
+  }
+
+  let activeGuides = [];
+
+  function renderGuidesOverlay() {
+    if (!el.guidesOverlay) return;
+    el.guidesOverlay.innerHTML = '';
+    if (isPreviewStep() || activeGuides.length === 0) return;
+
+    const strokeW = Math.max(0.2, Math.min(state.widthMm, state.heightMm) * 0.0045);
+    const dash = `${strokeW * 4} ${strokeW * 2.5}`;
+
+    for (const guide of activeGuides) {
+      if (guide.axis === 'x') {
+        el.guidesOverlay.appendChild(
+          svgEl('line', {
+            x1: guide.pos,
+            y1: 0,
+            x2: guide.pos,
+            y2: state.heightMm,
+            stroke: '#0ea5e9',
+            'stroke-width': strokeW,
+            'stroke-dasharray': dash,
+          })
+        );
+      } else {
+        el.guidesOverlay.appendChild(
+          svgEl('line', {
+            x1: 0,
+            y1: guide.pos,
+            x2: state.widthMm,
+            y2: guide.pos,
+            stroke: '#0ea5e9',
+            'stroke-width': strokeW,
+            'stroke-dasharray': dash,
+          })
+        );
+      }
+    }
+  }
+
+  function getLayerBox(layer) {
+    if (!layer || !layer.visible) return null;
+    if (layer.type === 'image') {
+      if (!layer.dataUrl) return null;
+      return {
+        left: layer.x,
+        centerX: layer.x + layer.width / 2,
+        right: layer.x + layer.width,
+        top: layer.y,
+        centerY: layer.y + layer.height / 2,
+        bottom: layer.y + layer.height,
+        width: layer.width,
+        height: layer.height,
+      };
+    }
+    const target = el.contentGroup.querySelector(`[data-layer-id="${layer.id}"]`);
+    if (!target) return null;
+    try {
+      const b = target.getBBox();
+      return {
+        left: b.x,
+        centerX: b.x + b.width / 2,
+        right: b.x + b.width,
+        top: b.y,
+        centerY: b.y + b.height / 2,
+        bottom: b.y + b.height,
+        width: b.width,
+        height: b.height,
+      };
+    } catch {
+      return null;
+    }
+  }
+
+  function collectSnapTargets(excludeId) {
+    const xs = [0, state.widthMm / 2, state.widthMm];
+    const ys = [0, state.heightMm / 2, state.heightMm];
+
+    for (const layer of state.layers) {
+      if (layer.id === excludeId || !layer.visible) continue;
+      const box = getLayerBox(layer);
+      if (!box) continue;
+      xs.push(box.left, box.centerX, box.right);
+      ys.push(box.top, box.centerY, box.bottom);
+    }
+    return { xs, ys };
+  }
+
+  function findBestSnap(anchors, targets, tol) {
+    let best = null;
+    for (const anchor of anchors) {
+      for (const target of targets) {
+        const diff = target - anchor;
+        const abs = Math.abs(diff);
+        if (abs <= tol && (!best || abs < best.abs)) {
+          best = { diff, target, abs };
+        }
+      }
+    }
+    return best;
   }
 
   function renderSelectionOverlay() {
@@ -468,6 +665,7 @@
 
       li.querySelector('.layer-vis-btn').addEventListener('click', (e) => {
         e.stopPropagation();
+        pushHistory();
         layer.visible = !layer.visible;
         syncAll();
       });
@@ -587,6 +785,8 @@
         origW: layer.width,
         origH: layer.height,
         aspect: layer.width / Math.max(0.1, layer.height),
+        before: snapshotState(),
+        moved: false,
       };
       el.editorSvg.setPointerCapture(e.pointerId);
       syncAll();
@@ -599,6 +799,7 @@
       if (!layer) return;
       state.selectedId = layer.id;
       const start = clientToSvgMm(e.clientX, e.clientY);
+      const origBox = getLayerBox(layer);
       dragState = {
         mode: 'move',
         layer,
@@ -606,6 +807,10 @@
         startY: start.y,
         origX: layer.x,
         origY: layer.y,
+        origBox,
+        snapTargets: collectSnapTargets(layer.id),
+        before: snapshotState(),
+        moved: false,
       };
       el.editorSvg.setPointerCapture(e.pointerId);
       syncAll();
@@ -620,16 +825,53 @@
     const layer = dragState.layer;
 
     if (dragState.mode === 'move') {
-      layer.x = round1(dragState.origX + dx);
-      layer.y = round1(dragState.origY + dy);
+      let nx = dragState.origX + dx;
+      let ny = dragState.origY + dy;
+      activeGuides = [];
+
+      if (dragState.origBox && dragState.snapTargets) {
+        const tol = Math.max(1.2, Math.min(state.widthMm, state.heightMm) * 0.025);
+        const shiftX = nx - dragState.origX;
+        const shiftY = ny - dragState.origY;
+        const b = dragState.origBox;
+
+        const snapX = findBestSnap(
+          [b.left + shiftX, b.centerX + shiftX, b.right + shiftX],
+          dragState.snapTargets.xs,
+          tol
+        );
+        if (snapX) {
+          nx += snapX.diff;
+          activeGuides.push({ axis: 'x', pos: snapX.target });
+        }
+
+        const snapY = findBestSnap(
+          [b.top + shiftY, b.centerY + shiftY, b.bottom + shiftY],
+          dragState.snapTargets.ys,
+          tol
+        );
+        if (snapY) {
+          ny += snapY.diff;
+          activeGuides.push({ axis: 'y', pos: snapY.target });
+        }
+      }
+
+      nx = round1(nx);
+      ny = round1(ny);
+      if (nx !== layer.x || ny !== layer.y) dragState.moved = true;
+      layer.x = nx;
+      layer.y = ny;
     } else if (dragState.mode === 'resize') {
       let newW = Math.max(2, dragState.origW + dx);
       let newH = Math.max(2, dragState.origH + dy);
       if (layer.lockAspect) {
         newH = newW / dragState.aspect;
       }
-      layer.width = round1(newW);
-      layer.height = round1(newH);
+      const nw = round1(newW);
+      const nh = round1(newH);
+      if (nw !== layer.width || nh !== layer.height) dragState.moved = true;
+      layer.width = nw;
+      layer.height = nh;
     }
 
     renderCanvas();
@@ -637,11 +879,22 @@
   });
 
   el.editorSvg.addEventListener('pointerup', () => {
+    if (dragState && dragState.moved && dragState.before) {
+      pushHistory(dragState.before);
+    }
     dragState = null;
+    if (activeGuides.length) {
+      activeGuides = [];
+      renderGuidesOverlay();
+    }
   });
 
   el.editorSvg.addEventListener('pointercancel', () => {
     dragState = null;
+    if (activeGuides.length) {
+      activeGuides = [];
+      renderGuidesOverlay();
+    }
   });
 
   // Preset & size controls
@@ -652,6 +905,7 @@
       return;
     }
     el.customSizeBox.hidden = true;
+    pushHistory();
     const [w, h] = val.split('x').map(Number);
     state.widthMm = w;
     state.heightMm = h;
@@ -670,6 +924,7 @@
 
   // Border / cut line options
   el.includeBorder.addEventListener('change', () => {
+    pushHistory();
     state.includeBorder = el.includeBorder.checked;
     renderCanvas();
   });
@@ -702,6 +957,7 @@
   el.centerLayerBtn.addEventListener('click', () => {
     const layer = getSelectedLayer();
     if (!layer) return;
+    pushHistory();
     if (layer.type === 'image') {
       layer.x = round1((state.widthMm - layer.width) / 2);
       layer.y = round1((state.heightMm - layer.height) / 2);
@@ -725,6 +981,7 @@
       const dataUrl = String(reader.result || '');
       const img = new Image();
       img.onload = () => {
+        pushHistory();
         layer.dataUrl = dataUrl;
         layer.originalDataUrl = dataUrl;
         layer.fileName = file.name;
@@ -763,6 +1020,7 @@
   el.fillCanvasBtn.addEventListener('click', () => {
     const layer = getSelectedLayer();
     if (!layer || layer.type !== 'image') return;
+    pushHistory();
     layer.x = 0;
     layer.y = 0;
     layer.width = state.widthMm;
@@ -773,6 +1031,7 @@
   el.clearImageBtn.addEventListener('click', () => {
     const layer = getSelectedLayer();
     if (!layer || layer.type !== 'image') return;
+    pushHistory();
     layer.dataUrl = '';
     layer.originalDataUrl = '';
     layer.fileName = '';
@@ -802,6 +1061,7 @@
       const imageData = ctx.getImageData(0, 0, canvas.width, canvas.height);
       pixelFn(imageData.data, canvas.width, canvas.height);
       ctx.putImageData(imageData, 0, 0);
+      pushHistory();
       layer.dataUrl = canvas.toDataURL('image/png');
       syncAll();
     };
@@ -888,6 +1148,7 @@
   el.restoreOriginalBtn?.addEventListener('click', () => {
     const layer = getSelectedLayer();
     if (!layer || !layer.originalDataUrl) return;
+    pushHistory();
     layer.dataUrl = layer.originalDataUrl;
     syncAll();
   });
@@ -921,7 +1182,10 @@
 
   el.lockAspect.addEventListener('change', () => {
     const layer = getSelectedLayer();
-    if (layer && layer.type === 'image') layer.lockAspect = el.lockAspect.checked;
+    if (layer && layer.type === 'image') {
+      pushHistory();
+      layer.lockAspect = el.lockAspect.checked;
+    }
   });
 
   el.imgScaleSlider.addEventListener('input', () => {
@@ -965,6 +1229,7 @@
   el.textFont.addEventListener('change', () => {
     const layer = getSelectedLayer();
     if (!layer || layer.type !== 'text') return;
+    pushHistory();
     layer.fontFamily = el.textFont.value;
     renderCanvas();
   });
@@ -986,6 +1251,7 @@
   el.textBoldBtn.addEventListener('click', () => {
     const layer = getSelectedLayer();
     if (!layer || layer.type !== 'text') return;
+    pushHistory();
     layer.bold = !layer.bold;
     syncAll();
   });
@@ -993,6 +1259,7 @@
   el.textItalicBtn.addEventListener('click', () => {
     const layer = getSelectedLayer();
     if (!layer || layer.type !== 'text') return;
+    pushHistory();
     layer.italic = !layer.italic;
     syncAll();
   });
@@ -1000,6 +1267,7 @@
   el.textUnderlineBtn.addEventListener('click', () => {
     const layer = getSelectedLayer();
     if (!layer || layer.type !== 'text') return;
+    pushHistory();
     layer.underline = !layer.underline;
     syncAll();
   });
@@ -1008,6 +1276,7 @@
     btn.addEventListener('click', () => {
       const layer = getSelectedLayer();
       if (!layer || layer.type !== 'text') return;
+      pushHistory();
       layer.align = btn.dataset.align;
       syncAll();
     });
@@ -1058,6 +1327,7 @@
   el.moveUpBtn.addEventListener('click', () => {
     const idx = state.layers.findIndex((l) => l.id === state.selectedId);
     if (idx < 0 || idx >= state.layers.length - 1) return;
+    pushHistory();
     [state.layers[idx], state.layers[idx + 1]] = [state.layers[idx + 1], state.layers[idx]];
     syncAll();
   });
@@ -1065,12 +1335,27 @@
   el.moveDownBtn.addEventListener('click', () => {
     const idx = state.layers.findIndex((l) => l.id === state.selectedId);
     if (idx <= 0) return;
+    pushHistory();
     [state.layers[idx], state.layers[idx - 1]] = [state.layers[idx - 1], state.layers[idx]];
     syncAll();
   });
 
-  // Export clean SVG with embedded base64 images (Silhouette Studio compatible)
-  el.exportSvgBtn.addEventListener('click', () => {
+  // Export helpers (SVG, PNG, JPEG) & Project save/load
+  const PROJECT_FORMAT = 'etiquetas-escolares-project';
+  const PROJECT_VERSION = 1;
+
+  function triggerDownload(blob, filename) {
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
+
+  function buildExportSvgXml() {
     const w = state.widthMm;
     const h = state.heightMm;
     const rx = Math.min(state.borderRadius, w / 2, h / 2);
@@ -1171,17 +1456,232 @@
     }
 
     const serializer = new XMLSerializer();
-    const xml = '<?xml version="1.0" encoding="UTF-8"?>\n' + serializer.serializeToString(out);
-    const blob = new Blob([xml], { type: 'image/svg+xml;charset=utf-8' });
-    const url = URL.createObjectURL(blob);
+    return {
+      xml: '<?xml version="1.0" encoding="UTF-8"?>\n' + serializer.serializeToString(out),
+      w,
+      h,
+    };
+  }
 
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `etiqueta-${w}x${h}mm.svg`;
-    document.body.appendChild(a);
-    a.click();
-    a.remove();
-    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  function exportAsRaster(format) {
+    const { xml, w, h } = buildExportSvgXml();
+    // ~300 DPI (12 px/mm)
+    const pxPerMm = 12;
+    const canvas = document.createElement('canvas');
+    canvas.width = Math.round(w * pxPerMm);
+    canvas.height = Math.round(h * pxPerMm);
+    const ctx = canvas.getContext('2d');
+
+    const svgBlob = new Blob([xml], { type: 'image/svg+xml;charset=utf-8' });
+    const url = URL.createObjectURL(svgBlob);
+    const img = new Image();
+    img.onload = () => {
+      if (format === 'jpeg') {
+        ctx.fillStyle = state.bgSolidColor || '#ffffff';
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+      }
+      ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+      URL.revokeObjectURL(url);
+      const mime = format === 'jpeg' ? 'image/jpeg' : 'image/png';
+      const ext = format === 'jpeg' ? 'jpg' : 'png';
+      canvas.toBlob(
+        (blob) => {
+          if (blob) triggerDownload(blob, `etiqueta-${w}x${h}mm.${ext}`);
+        },
+        mime,
+        format === 'jpeg' ? 0.92 : undefined
+      );
+    };
+    img.onerror = () => {
+      URL.revokeObjectURL(url);
+      alert('Não foi possível gerar a imagem a partir do SVG.');
+    };
+    img.src = url;
+  }
+
+  function buildProjectData() {
+    return {
+      format: PROJECT_FORMAT,
+      version: PROJECT_VERSION,
+      savedAt: new Date().toISOString(),
+      label: {
+        widthMm: state.widthMm,
+        heightMm: state.heightMm,
+        borderRadius: state.borderRadius,
+        includeBorder: state.includeBorder,
+        borderColor: state.borderColor,
+        bgSolidColor: state.bgSolidColor,
+      },
+      layers: state.layers.map((l) => ({ ...l })),
+    };
+  }
+
+  function applyProjectData(data) {
+    if (!data || typeof data !== 'object') {
+      throw new Error('Arquivo JSON inválido.');
+    }
+    if (data.format !== PROJECT_FORMAT || !data.label || !Array.isArray(data.layers)) {
+      throw new Error('Este arquivo não é um projeto válido de Etiquetas Escolares.');
+    }
+
+    pushHistory();
+
+    const lbl = data.label;
+    state.widthMm = Math.max(15, Number(lbl.widthMm) || 80);
+    state.heightMm = Math.max(10, Number(lbl.heightMm) || 50);
+    state.borderRadius = Math.max(0, Number(lbl.borderRadius) || 0);
+    state.includeBorder = Boolean(lbl.includeBorder);
+    state.borderColor = typeof lbl.borderColor === 'string' ? lbl.borderColor : '#d946ef';
+    state.bgSolidColor = typeof lbl.bgSolidColor === 'string' ? lbl.bgSolidColor : '#ffffff';
+    state.layers = data.layers.map((l) => ({ ...l }));
+
+    if (!state.layers.some((l) => l.id === state.selectedId) && state.layers.length > 0) {
+      state.selectedId = state.layers[0].id;
+    }
+
+    syncGlobalInputs();
+    syncAll();
+  }
+
+  function closeExportMenu() {
+    if (!el.exportDropdown || !el.exportMenuBtn) return;
+    el.exportDropdown.hidden = true;
+    el.exportMenuBtn.setAttribute('aria-expanded', 'false');
+  }
+
+  el.exportMenuBtn?.addEventListener('click', (e) => {
+    e.stopPropagation();
+    const isOpen = !el.exportDropdown.hidden;
+    el.exportDropdown.hidden = isOpen;
+    el.exportMenuBtn.setAttribute('aria-expanded', String(!isOpen));
+  });
+
+  document.addEventListener('click', (e) => {
+    if (el.exportMenu && !el.exportMenu.contains(e.target)) {
+      closeExportMenu();
+    }
+  });
+
+  el.exportSvgBtn?.addEventListener('click', () => {
+    closeExportMenu();
+    const { xml, w, h } = buildExportSvgXml();
+    const blob = new Blob([xml], { type: 'image/svg+xml;charset=utf-8' });
+    triggerDownload(blob, `etiqueta-${w}x${h}mm.svg`);
+  });
+
+  el.exportPngBtn?.addEventListener('click', () => {
+    closeExportMenu();
+    exportAsRaster('png');
+  });
+
+  el.exportJpegBtn?.addEventListener('click', () => {
+    closeExportMenu();
+    exportAsRaster('jpeg');
+  });
+
+  el.saveProjectBtn?.addEventListener('click', () => {
+    closeExportMenu();
+    const project = buildProjectData();
+    const json = JSON.stringify(project, null, 2);
+    const blob = new Blob([json], { type: 'application/json;charset=utf-8' });
+    triggerDownload(blob, `projeto-etiqueta-${state.widthMm}x${state.heightMm}mm.json`);
+  });
+
+  el.newProjectBtn?.addEventListener('click', () => {
+    if (!confirm('Iniciar um novo projeto? As alterações não salvas serão substituídas (você pode usar Desfazer).')) {
+      return;
+    }
+    pushHistory();
+    state.widthMm = DEFAULT_PROJECT.widthMm;
+    state.heightMm = DEFAULT_PROJECT.heightMm;
+    state.borderRadius = DEFAULT_PROJECT.borderRadius;
+    state.includeBorder = DEFAULT_PROJECT.includeBorder;
+    state.borderColor = DEFAULT_PROJECT.borderColor;
+    state.bgSolidColor = DEFAULT_PROJECT.bgSolidColor;
+    state.currentStep = 0;
+    state.selectedId = 'bg';
+    state.layers = DEFAULT_PROJECT.layers.map((l) => ({ ...l }));
+    syncGlobalInputs();
+    syncAll();
+  });
+
+  el.loadProjectBtn?.addEventListener('click', () => {
+    el.loadProjectInput?.click();
+  });
+
+  el.loadProjectInput?.addEventListener('change', () => {
+    const file = el.loadProjectInput.files?.[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      try {
+        const parsed = JSON.parse(String(reader.result || ''));
+        applyProjectData(parsed);
+      } catch (err) {
+        alert(err instanceof Error ? err.message : 'Erro ao carregar o projeto.');
+      }
+    };
+    reader.readAsText(file, 'utf-8');
+    el.loadProjectInput.value = '';
+  });
+
+  el.undoBtn?.addEventListener('click', undo);
+
+  [
+    el.labelWidthMm,
+    el.labelHeightMm,
+    el.borderRadius,
+    el.borderColor,
+    el.bgSolidColor,
+    el.imgX,
+    el.imgY,
+    el.imgW,
+    el.imgH,
+    el.imgScaleSlider,
+    el.imgOpacitySlider,
+    el.textContent,
+    el.textSize,
+    el.textLetterSpacing,
+    el.textColor,
+    el.textStrokeColor,
+    el.textStrokeWidth,
+    el.textX,
+    el.textY,
+    el.textOpacitySlider,
+  ].forEach(trackUndoOnFirstInput);
+
+  document.addEventListener('keydown', (e) => {
+    const target = e.target;
+    if (target && target.matches && target.matches('input, textarea, select')) return;
+
+    if ((e.ctrlKey || e.metaKey) && !e.shiftKey && e.key.toLowerCase() === 'z') {
+      e.preventDefault();
+      undo();
+      return;
+    }
+
+    if (isPreviewStep()) return;
+
+    const arrowMoves = {
+      ArrowUp: [0, -1],
+      ArrowDown: [0, 1],
+      ArrowLeft: [-1, 0],
+      ArrowRight: [1, 0],
+    };
+    const dir = arrowMoves[e.key];
+    if (!dir) return;
+
+    const layer = getSelectedLayer();
+    if (!layer || !layer.visible) return;
+    if (layer.type === 'image' && !layer.dataUrl) return;
+
+    e.preventDefault();
+    const step = e.shiftKey ? 5 : 0.5;
+    pushHistory();
+    layer.x = round1(layer.x + dir[0] * step);
+    layer.y = round1(layer.y + dir[1] * step);
+    renderCanvas();
+    renderInspector();
   });
 
   el.prevStepBtn?.addEventListener('click', () => goToStep(state.currentStep - 1));

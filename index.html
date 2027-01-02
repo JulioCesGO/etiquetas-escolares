@@ -36,8 +36,24 @@
         <input type="number" id="labelHeightMm" value="50" min="10" max="200" step="1" aria-label="Altura em mm" />
         <span>mm</span>
       </div>
-      <button id="exportSvgBtn" class="btn btn-primary" type="button">
-        Exportar SVG
+      <button id="newProjectBtn" class="btn btn-ghost" type="button">
+        Novo projeto
+      </button>
+      <div class="export-menu" id="exportMenu">
+        <button id="exportMenuBtn" class="btn btn-primary" type="button" aria-haspopup="menu" aria-expanded="false">
+          Exportar / Salvar ▾
+        </button>
+        <div class="export-dropdown" id="exportDropdown" role="menu" hidden>
+          <button type="button" role="menuitem" id="exportJpegBtn">Exportar imagem (JPEG)</button>
+          <button type="button" role="menuitem" id="exportPngBtn">Exportar imagem (PNG)</button>
+          <button type="button" role="menuitem" id="exportSvgBtn">Exportar SVG</button>
+          <div class="menu-divider" role="separator"></div>
+          <button type="button" role="menuitem" id="saveProjectBtn">Salvar projeto</button>
+        </div>
+      </div>
+      <input type="file" id="loadProjectInput" accept=".json,application/json" hidden />
+      <button id="loadProjectBtn" class="btn btn-ghost" type="button">
+        Carregar projeto
       </button>
     </div>
   </header>
@@ -87,6 +103,7 @@
         </div>
         <div class="stage-info" id="stageInfo">80 × 50 mm</div>
         <div class="stage-actions">
+          <button type="button" class="btn btn-ghost btn-sm" id="undoBtn" title="Desfazer (Ctrl+Z)" disabled>Desfazer</button>
           <button type="button" class="btn btn-ghost btn-sm" id="centerLayerBtn" title="Centralizar camada selecionada">Centralizar</button>
           <button type="button" class="btn btn-ghost btn-sm" id="toggleGridBtn" title="Mostrar/ocultar grade">Grade</button>
         </div>
@@ -135,6 +152,9 @@
 
             <!-- Selection box overlay (editor only, never exported) -->
             <g id="selectionOverlay" pointer-events="none"></g>
+
+            <!-- Alignment snap guides (editor only, never exported) -->
+            <g id="guidesOverlay" pointer-events="none"></g>
           </svg>
         </div>
       </div>
